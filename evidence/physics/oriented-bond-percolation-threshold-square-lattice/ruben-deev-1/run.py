@@ -280,7 +280,9 @@ for i in range(nb): P[i, i] = 1
 RB, VY, NY, EY, VL = [[], []], [], [], [], []          # RB[side][t]: balls after the first letter of the zero run (left: letter 2) and t letters 0
 for t in range(TB + 1):
     RB[0].append(fl(QQ[0].dot(P[:d]), BQ + S1 * t))
-    RB[1].append(fl(QQ[1].dot(left(2, P)[:d]), BQ + S1 * (t + 1)))
+    # Only the near rows of left(2, P) enter. Avoid forming all the unused chain rows.
+    near2 = NN[2].dot(P[:d]) + np.outer(bl, P[d])
+    RB[1].append(fl(QQ[1].dot(near2), BQ + S1 * (t + 1)))
     if t <= TV:
         r = fl(ramp(P)[:, [0, d]], S1 * t)
         r = np.r_[r, np.repeat(r[-1:], TV + 2 * nb - len(r), 0)]
@@ -288,7 +290,11 @@ for t in range(TB + 1):
         c = P[:d, d]
         NY.append(np.array([z / (1 << (BK + S1 * (t + i))) for i, z in enumerate(near_u.dot(c))]))
         EY.append(fro(fl(c[1:], S1 * t)))
-    if t < TB: P = left(0, P)
+    # After the ramp table ends only the near rows and the first chain row
+    # are read. A chain entry can travel at most one row per zero.
+    if t < TB:
+        P = left(0, P)
+        if t >= TV: P = P[:d + TB - t]
 VY = np.array(VY)
 lkV, lkN, lkE = VL[G], N_G[:, 0].copy(), fro(E_G[:, 0])
 Qf = [fl(q, BQ) for q in QQ]
@@ -908,7 +914,7 @@ def refine(name, FP, FQ, X_, Y_, Bm, lev, hist):
                 while len(hist) <= depth: hist.append(0)
                 hist[depth] += len(i)
                 a, b = x.own[p][i], y.own[q][j]
-                z = (x.sz[a] < y.sz[b]) if name in ("011", "101") else (x.sz[a] <= y.sz[b])
+                z = x.sz[a] < y.sz[b]
                 need(not (np.minimum(x.sz[a], y.sz[b]) >= BIG).any(), name + ": two unsplittable sets")
 
                 def collect(side, par, ids, other, typ, partners):
@@ -922,7 +928,7 @@ def refine(name, FP, FQ, X_, Y_, Bm, lev, hist):
                         start = stop
                 collect(0, x, a[z], y, q, j[z])
                 collect(1, y, b[~z], x, p, i[~z])
-            if len(nxt) >= 600: flush(nxt, depth+1)
+            if len(nxt) >= 500: flush(nxt, depth+1)
         if nxt: flush(nxt, depth+1)
 
     def flush(nxt, depth):
